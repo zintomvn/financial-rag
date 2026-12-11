@@ -1,0 +1,137 @@
+name: financial-rag
+
+x-model-health: &model-health
+  interval: 10s
+  timeout: 5s
+  retries: 60
+  start_period: 10m
+
+x-model: &model
+  image: financial-rag-vllm:0.14.0
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.vllm
+  init: true
+  environment:
+    HF_TOKEN: ${HF_TOKEN:-}
+    VLLM_API_KEY: ${VLLM_API_KEY:-}
+  volumes:
+    - ./configs:/app/configs:ro
+    - huggingface-cache:/root/.cache/huggingface
+  shm_size: ${MODEL_SHM_SIZE:-4gb}
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+
+services:
+  qdrant:
+    image: financial-rag-qdrant:1.16.2
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.qdrant
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:6333/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  app:
+    image: financial-rag-app:0.1.0
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: [app]
+    init: true
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - ./configs:/app/configs:ro
+      - ./datasets:/app/datasets:ro
+      - sqlite-data:/app/artifacts
+      - ./results:/app/results
+      - huggingface-cache:/root/.cache/huggingface
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    command: ["--help"]
+
+  model-tools:
+    image: financial-rag-app:0.1.0
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: [tools]
+    entrypoint: ["python", "-m", "src.server"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ./configs:/app/configs
+      - huggingface-cache:/root/.cache/huggingface
+    command: ["freeze", "--config", "configs/serving.json"]
+
+  embedding:
+    <<: *model
+    profiles: [bge, qwen, nvidia]
+    ports:
+      - "127.0.0.1:${EMBEDDING_PORT:-8000}:8000"
+    command: ["serve", "--config", "configs/serving.json", "--model", "embedding"]
+    healthcheck:
+      <<: *model-health
+      test: ["CMD", "python", "-m", "src.server.health", "--config", "configs/serving.json", "--model", "embedding", "--timeout", "3"]
+
+  bge:
+    <<: *model
+    profiles: [bge]
+    ports:
+      - "127.0.0.1:${BGE_PORT:-8001}:8001"
+    command: ["serve", "--config", "configs/serving.json", "--model", "bge"]
+    depends_on:
+      embedding:
+        condition: service_healthy
+    healthcheck:
+      <<: *model-health
+      test: ["CMD", "python", "-m", "src.server.health", "--config", "configs/serving.json", "--model", "bge", "--timeout", "3"]
+
+  qwen:
+    <<: *model
+    profiles: [qwen]
+    ports:
+      - "127.0.0.1:${QWEN_PORT:-8002}:8002"
+    command: ["serve", "--config", "configs/serving.json", "--model", "qwen"]
+    depends_on:
+      embedding:
+        condition: service_healthy
+    healthcheck:
+      <<: *model-health
+      test: ["CMD", "python", "-m", "src.server.health", "--config", "configs/serving.json", "--model", "qwen", "--timeout", "3"]
+
+  nvidia:
+    <<: *model
+    profiles: [nvidia]
+    ports:
+      - "127.0.0.1:${NVIDIA_PORT:-8003}:8003"
+    command: ["serve", "--config", "configs/serving.json", "--model", "nvidia"]
+    depends_on:
+      embedding:
+        condition: service_healthy
+    healthcheck:
+      <<: *model-health
+      test: ["CMD", "python", "-m", "src.server.health", "--config", "configs/serving.json", "--model", "nvidia", "--timeout", "3"]
+
+volumes:
+  sqlite-data:
+  qdrant-data:
+  huggingface-cache:

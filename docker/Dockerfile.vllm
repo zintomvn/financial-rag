@@ -1,0 +1,9 @@
+FROM vllm/vllm-openai:v0.14.0
+
+WORKDIR /app
+RUN python -m pip install --no-cache-dir "python-dotenv>=1,<2"
+COPY src/__init__.py src/__init__.py
+COPY src/server src/server
+COPY configs/templates configs/templates
+
+ENTRYPOINT ["python", "-m", "src.server"]
