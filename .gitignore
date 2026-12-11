@@ -222,3 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .agents
+
+# Generated local state. Keep reported measurements under results/.
+artifacts/
+.venv-server/
