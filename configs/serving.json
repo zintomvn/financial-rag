@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "model_lock": "configs/models.lock.json",
+  "engine": {
+    "version": "0.14.0",
+    "seed": 42,
+    "host": "0.0.0.0",
+    "dtype": "half",
+    "tensor_parallel_size": 1,
+    "max_num_seqs": 1,
+    "enforce_eager": true,
+    "enable_prefix_caching": false,
+    "enable_chunked_prefill": false,
+    "api_key_env": "VLLM_API_KEY"
+  },
+  "models": {
+    "embedding": {
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "port": 8000,
+      "runner": "pooling",
+      "max_model_len": 8192,
+      "gpu_memory_utilization": 0.25,
+      "trust_remote_code": false,
+      "hf_overrides": {},
+      "chat_template": null,
+      "dimension": 1024,
+      "query_instruction": "Retrieve financial news passages that answer the question.",
+      "query_template": "Instruct: {instruction}\nQuery:{query}"
+    },
+    "bge": {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "port": 8001,
+      "runner": "pooling",
+      "max_model_len": 4096,
+      "gpu_memory_utilization": 0.65,
+      "trust_remote_code": false,
+      "hf_overrides": {},
+      "chat_template": null
+    },
+    "qwen": {
+      "id": "Qwen/Qwen3-Reranker-0.6B",
+      "port": 8002,
+      "runner": "pooling",
+      "max_model_len": 4096,
+      "gpu_memory_utilization": 0.65,
+      "trust_remote_code": false,
+      "hf_overrides": {
+        "architectures": ["Qwen3ForSequenceClassification"],
+        "classifier_from_token": ["no", "yes"],
+        "is_original_qwen3_reranker": true
+      },
+      "chat_template": "configs/templates/qwen_reranker.jinja"
+    },
+    "nvidia": {
+      "id": "nvidia/llama-nemotron-rerank-1b-v2",
+      "port": 8003,
+      "runner": "pooling",
+      "max_model_len": 4096,
+      "gpu_memory_utilization": 0.65,
+      "trust_remote_code": true,
+      "hf_overrides": {},
+      "chat_template": "configs/templates/nvidia_reranker.jinja"
+    }
+  }
+}
