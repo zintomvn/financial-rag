@@ -1,0 +1,109 @@
+# Summary 
+Topic: C4 – Chunking and Reranking for RAG
+Title: Evaluating Cross-Encoder Reranking for Financial News Retrieval in RAG Systems
+Research Question: Does adding a cross-encoder reranker or a reranker model to a fixed-size chunked dense retrieval pipeline improve document-level Recall@5 and MRR@10 for financial news question answering, and what additional p95 retrieval latency does it introduce in milliseconds?
+Dataset: FinTMMBench (news-only subset), subject to validation of its source references.
+Baseline: Fixed-size chunking with dense vector retrieval.
+Proposed Method: Fixed-size chunking with dense vector retrieval and cross-encoder reranking.
+Evaluation Metrics: Recall@1, Recall@3, Recall@5, Recall@10, MRR@10, and p95 retrieval latency.
+Experimental Design: A controlled comparison using the same dataset, queries, embedding model, chunking configuration, candidate pool, and hardware. Each configuration will be measured across at least five runs, reporting median and spread.
+Team Members: 23127166 – 23127260 – 23127351
+Metric: MRR / recall (R@k)
+Research question: 
+Dataset:
+https://huggingface.co/datasets/Linq-AI-Research/FinDER
+https://huggingface.co/datasets/FinGPT/fingpt-sentiment-train/viewer/default/train
+FinTMMBench
+https://github.com/lijunfeng99/FinTMMBench -> chốt
+
+Database:
+- metadata: SQL lite, DuckDB
+- vector embedding: Qdrant
+
+# Data:
+1. EDA data
+2. Data Preprocessing: JSON -> text data + metadata
+https://docs.grok.com/developers/files/collections
+metadata -> document -> chunking (inject_into_chunk)
+https://docs.grok.com/developers/files/collections/metadata
+3. Text data --> chunking --> Qdrant
+4. metadata --> SQL lite
+
+Model
+- Techniques: few-shot prompting | Finetune (model reranker + generator)
+- Embedding: 
+    - Qwen3-Embedding-0.6B: https://huggingface.co/Qwen/Qwen3-Reranker-0.6B --> chốt
+    - EmbeddingGemma-300M
+    - Nemotron-Embed-1B-v2
+- LLM generator: 
+    - open-source: google/gemma-4-E4B-it, Qwen/Qwen3-4B-Instruct-2507 
+    - close-source: gpt-6-luna (dùng API), gpt-oss (groq) --> chốt gpt-oss 
+- Reranker:
+    - Cross-encoder Reranker: bge-reranker-v2-m3, ms-marco-MiniLM-L6-v2 -> chốt version 1 - bge-reranker-v2-m3
+    - Decoder reranker: 
+        + Qwen3-Reranker-0.6B: https://huggingface.co/Qwen/Qwen3-Reranker-0.6B -> chốt version 2
+        + nv-rerankqa-mistral-4b-v3 -> chốt version 3
+        + Nemotron-Rerank-1B-v2
+    - New Reranker: Cohere Rerank 5
+
+Tech stack (host model):
+    - huggingface TEI: https://huggingface.co/docs/text-embeddings-inference/en/quick_tour
+    - vLLM:
+    - Ollama
+https://www.anthropic.com/research/contextual-retrieval
+
+Evaluating: RAGAs + LlamaIndex
+
+Experiment:
+- RAG version:
+    + Version 1: Baseline RAG
+    + Version 2: Baseline RAG + Contextual embedding (TFIDF | LLM embedding)
+    + Version 3: Baseline RAG + Hybrid search (BM25)
+    + Version 4: Baseline RAG + Reranking
+- Chunking version: 
+    + v1: original_chunk 
+        + v1.1: (chunking 1.024 token + overlap 200 token)
+        + v1.2: 800 token, overlap 400 token 
+    + v2.1: original_chunk + contextualized_chunk
+    + v2.2: original_chunk + metadata_chunk
+    + v3: original_chunk + contextualized_chunk + metadata_chunk
+
+references:
+- OpenAI: https://developers.openai.com/api/docs/guides/retrieval?site_locale=en, https://developers.openai.com/api/docs/guides/tools-file-search?site_locale=en
+    + max_chunk_size_tokens: must be between 100 and 4096 inclusive.
+    + chunk_overlap_tokens: must be non-negative and should not exceed max_chunk_size_tokens / 2.
+- FinanceRAG: https://github.com/cv-lee/FinanceRAG
+
+----------------------------------------------------------------------------------------------------------------
+
+# Further more:
+- Finetune: LoRA, QLoRA (dùng cho model text generator + Vision-Language)
+    + Context-grounded Supervised Fine-tuning: SFT + LoRA
+- Corrective RAG (CRAG), GraphRAG
+- ripgrep (rg) -> tìm trong CLI
+- Harness: https://openai.com/index/harness-engineering/
+- Fast index: https://cursor.com/blog/fast-regex-search
+
+Knowledge base datasets:
+https://huggingface.co/datasets/maryamfakhari/crypto-news-coindesk-2020-2025
+----------------------------------------------------------------------------------------------------------------
+
+Finetune:
+- Method 1: LoRA, QLoRA -> chốt
+- Method 2: SFT
+- Method 3: preference optimization - DPO
+- Method 4: Reinforcement learning - GRPO, GSPO
+Model: 
+
+
+quy trình làm:
+skeleton -> clean text -> load doucments -> 
+
+
+
+
+
+
+
+
+

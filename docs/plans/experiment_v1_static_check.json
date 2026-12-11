@@ -1,0 +1,14 @@
+﻿{
+  "status": "static_checks_passed",
+  "python_files_parsed": 36,
+  "local_imports_checked": 71,
+  "function_scoped_imports": 0,
+  "settings_raw_accesses": 0,
+  "replay_stdlib_modules_checked": 9,
+  "notebook_launcher_cells": 3,
+  "model_variants": 4,
+  "chunk_configs": 12,
+  "vllm_version": "0.14.0",
+  "application_code_executed": false,
+  "docker_or_model_runtime_verified": false
+}
