@@ -12,8 +12,6 @@ From the repository root with Python 3.12+, run `python reproduce.py`. No packag
 
 ## Pipeline
 
-![Offline indexing and online retrieval methods](docs/pipeline.svg)
-
 Offline, split news into 1,024-token windows with 200-token overlap, embed them with Qwen3-Embedding-0.6B and store the normalized 1,024-dimensional vectors in Qdrant. SQLite retains document and chunk text.
 
 Online, embed the instructed query and retrieve the top 300 chunks by exact cosine search. MaxP aggregation keeps each document's highest-scoring chunk and selects 30 documents. E0 orders them by dense score; E1 reranks those same representatives with BGE; E2 reranks them with Qwen. Each method returns ten documents. Candidate fingerprints must agree within each E0/treatment pair; rerankers do not retrieve new candidates.
@@ -132,8 +130,6 @@ For a remote server, forward the native ports from the client, keeping the SSH c
 ssh -N -L 8000:127.0.0.1:8000 -L 8001:127.0.0.1:8001 -L 8002:127.0.0.1:8002 user@gpu-host
 ```
 
-An existing authenticated HTTPS reverse proxy is also supported. Public binding requires an API key; terminate TLS at your reverse proxy. No notebook or tunnel service is required by the workflow.
-
 ## Configure, index and measure
 
 From the client repository root, after servers and Qdrant are ready:
@@ -159,24 +155,6 @@ python measure.py --treatment qwen
 ```
 
 Replace loopback origins with your HTTPS origins when using a reverse proxy. Unchanged embedding/index identity permits index reuse. Use `python measure.py --treatment bge --split dev` for design exploration, then freeze the design before the test run. Different hardware, transport or runtime settings require a new session and its own baseline; historical IQR is not a promise about new Internet timings.
-
-For pause/resume use `scripts/evaluate.ps1 -Action start|stop|resume|status|logs -Treatment bge|qwen`. Checkpoints commit complete query pairs; resume repeats an unfinished pair and warms up again. Changed source/config is rejected. Historical sessions have had unused metadata removed for submission and are replay-only; do not resume them.
-
-## Presentation and verification
-
-`slides.html` is an eight-slide scientific presentation in English: Introduction, Research question, Pipeline, Datasets, Results, Analysis, Conclusion, Thanks. It uses a white background, black text and embedded Shantell Sans, the tldraw draw-style font. No page notes are shown. Arrow keys navigate; E toggles text editing. `TALK.md` contains the matching Vietnamese three-member speaking script. The final recording URL must still be supplied by the team.
-
-`python scripts/build_slides.py` rebuilds the HTML and pipeline diagram from verified results and the exact research question in REPORT.md. The first build downloads the font and its OFL license into `assets/fonts/` and creates static font instances for reliable PDF rendering; later builds and the finished HTML work offline. Font reference: [tldraw fonts](https://tldraw.dev/installation#fonts).
-
-```powershell
-python reproduce.py
-python -m unittest discover -s test -p 'test_*.py'
-python scripts/render_report.py
-python -m playwright install chromium
-python scripts/export_slides.py
-```
-
-To use installed Chrome instead of downloading Chromium: `python scripts/export_slides.py --browser "C:/Program Files/Google/Chrome/Application/chrome.exe"`. HTML and exported PDF share the same layout. Browser binaries are separate from pip packages.
 
 ## Evidence and sources
 
