@@ -224,6 +224,12 @@ __marimo__/
 .agents
 
 # Generated local state. Keep reported measurements under results/.
+# Local environments and source datasets are downloaded during setup.
+/financial-rag-venv/
+/.venv/
+/venv/
+/env/
+/datasets/
 artifacts/
 configs/experiment.local.json
 .venv-server/
