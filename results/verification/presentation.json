@@ -1,0 +1,20 @@
+{
+  "slides": 8,
+  "order": [
+    "Introduction",
+    "Research question",
+    "Pipeline",
+    "Datasets",
+    "Results",
+    "Analysis",
+    "Conclusion",
+    "Thanks"
+  ],
+  "research_question_exact": true,
+  "embedded_font": "Shantell Sans",
+  "theme": "white / black",
+  "slide_footnotes": false,
+  "pipeline_in_readme": true,
+  "screen_and_print_bounds": "passed",
+  "recording": "script only; target 7:20"
+}

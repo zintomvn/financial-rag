@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "mixed_or_non_news": 4102,
+    "documents": 3143,
+    "queries_total": 5676,
+    "eligible_queries": 1574,
+    "qrels": 2162
+  },
+  "excluded": []
+}

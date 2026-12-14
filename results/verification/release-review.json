@@ -1,0 +1,54 @@
+{
+  "raw_evidence_unchanged": {
+    "20261213T095659Z-51a76390": 1024,
+    "20261213T154704Z-9a4fce92": 1024
+  },
+  "checks": [
+    {
+      "command": [
+        "D:\\University\\Projects\\Individual projects\\financial-rag\\financial-rag-venv\\Scripts\\python.exe",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "test",
+        "-p",
+        "test_*.py"
+      ],
+      "exit_code": 0,
+      "stdout": "s1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1/5, queries 1/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1, restored 1/5 paired queries\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1/5, queries 1/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 1/5 paired queries\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1/5, queries 1/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 1/5 paired queries\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\nEvaluation session: C:\\Users\\Mario\\AppData\\Local\\Temp\\tmp8pc9cwep\\results\\financial-news-reranking-v1\\20261214T043119Z-9d8b66b1; 3 test queries, variants E0, E1, 5 runs\nEvaluation paused safely. Resume the same session after restoring the host.\nEvaluation session: C:\\Users\\Mario\\AppData\\Local\\Temp\\tmp8pc9cwep\\results\\financial-news-reranking-v1\\20261214T043119Z-9d8b66b1; 3 test queries, variants E0, E1, 5 runs\nEvaluation paused safely. Resume the same session after restoring the host.\ns1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1/5, queries 1/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 1/5 paired queries\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\ns1024-o200: run 1, restored 0/5 paired queries\ns1024-o200: run 1/5, queries 1/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 2/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 3/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 4/5 complete (checkpoint saved)\ns1024-o200: run 1/5, queries 5/5 complete (checkpoint saved)\n{}\n",
+      "stderr": "None of PyTorch, TensorFlow >= 2.0, or Flax have been found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.\n..........................\n----------------------------------------------------------------------\nRan 26 tests in 3.206s\n\nOK\n"
+    },
+    {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "reproduce.py",
+        "--output",
+        "D:\\University\\Projects\\Individual projects\\financial-rag\\artifacts\\release-check-yvp9n9f5\\verification.json"
+      ],
+      "exit_code": 0,
+      "stdout": "Verified both comparisons: 200 questions, five runs each. Latency is replayed, not remeasured.\nComparison / variant | Recall@5 median [IQR] | MRR@10 median [IQR] | p95 ms median [IQR]\nbge / E0 | 0.326667 [0.000000] | 0.238633 [0.000000] | 967.820240 [167.263015]\nbge / E1 | 0.373750 [0.002500] | 0.288558 [0.000000] | 11232.925755 [76.329990]\nqwen / E0 | 0.326667 [0.000000] | 0.238633 [0.000000] | 1203.477345 [242.658830]\nqwen / E2 | 0.449583 [0.000000] | 0.356278 [0.002423] | 4507.766545 [256.229325]\n{\"verification\": \"passed\", \"output\": \"D:\\\\University\\\\Projects\\\\Individual projects\\\\financial-rag\\\\artifacts\\\\release-check-yvp9n9f5\\\\verification.json\"}\n",
+      "stderr": ""
+    }
+  ],
+  "limits": [
+    "No live GPU inference performed",
+    "No public clean-clone live run performed",
+    "Recording not supplied"
+  ],
+  "clean_snapshot": "No .env, local config, dataset, Docker or client dependencies used for offline replay.",
+  "documents": {
+    "slides_pdf": {
+      "pages": 8,
+      "format": "16:9",
+      "export": "Chromium printed scientific slides.html; embedded font, order, research question and bounds verified"
+    },
+    "report_pdf": {
+      "pages": 2,
+      "first_line": "repository URL"
+    },
+    "local_document_links": "passed",
+    "dependency_resolution": "Windows pip dry-run passed; Linux CUDA runtime not installed here",
+    "compose_config": "passed"
+  }
+}
