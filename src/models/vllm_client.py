@@ -1,5 +1,7 @@
 import math
 import os
+import time
+import uuid
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
@@ -22,6 +24,12 @@ class Model:
 
 
 class ModelClients:
+    transport_policy = {
+        "http_version": "HTTP/1.1", "max_connections": 1, "max_keepalive_connections": 0,
+        "connection_header": "close", "retries": 0,
+        "latency_includes": "fresh_connection_tcp_tls_setup_and_request",
+    }
+
     def __init__(self, settings: Settings, keys: Sequence[str]):
         serving = load_serving_settings(settings.path(settings.serving_config))
         lock = load_model_lock(serving)
@@ -44,9 +52,9 @@ class ModelClients:
                 model = Model(key, configured.id, frozen["revision"], frozen["code_revision"],
                               settings.deployment.model_urls[key].rstrip("/"), configured)
                 client = httpx.Client(
-                    base_url=model.url, headers={"Authorization": f"Bearer {token}"} if token else {},
+                    base_url=model.url, headers={"Connection": "close", **({"Authorization": f"Bearer {token}"} if token else {})},
                     timeout=settings.measurement.http_timeout_seconds,
-                    transport=httpx.HTTPTransport(retries=0),
+                    transport=httpx.HTTPTransport(retries=0, limits=httpx.Limits(max_connections=1, max_keepalive_connections=0)),
                 )
                 self.clients[key], self.models[key] = client, model
                 response = client.get("/v1/models")
@@ -77,11 +85,19 @@ class ModelClients:
             "models": {key: self.identity(key) for key in self.models},
             "endpoints": {key: model.url for key, model in self.models.items()},
             "identity_source": "frozen_config_and_native_model_ids_not_remote_runtime_attestation",
+            "transport_policy": dict(self.transport_policy),
         }
 
     def request(self, key: str, route: str, payload: dict) -> dict:
-        response = self.clients[key].post(route, json=payload)
-        response.raise_for_status()
+        request_id = str(uuid.uuid4())
+        started = time.perf_counter()
+        try:
+            response = self.clients[key].post(route, json=payload, headers={"X-Request-ID": request_id})
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            error.add_note(f"Model request failed: model_key={key} route={route} request_id={request_id} "
+                           f"elapsed_seconds={time.perf_counter() - started:.3f} retries=0")
+            raise
         body = response.json()
         if not isinstance(body, dict) or body.get("model") != self.models[key].model_id:
             raise ValueError(f"Unexpected model response from {key}")

@@ -67,10 +67,6 @@
     {
       "id": "E2",
       "reranker": "qwen"
-    },
-    {
-      "id": "E3",
-      "reranker": "nvidia"
     }
   ],
   "generation": {
@@ -97,17 +93,15 @@
       "model_urls": {
         "embedding": "http://localhost:8000",
         "bge": "http://localhost:8001",
-        "qwen": "http://localhost:8002",
-        "nvidia": "http://localhost:8003"
+        "qwen": "http://localhost:8002"
       },
-      "qdrant_url": "http://localhost:6333"
+      "qdrant_url": "http://127.0.0.1:6333"
     },
     "docker": {
       "model_urls": {
         "embedding": "http://embedding:8000",
         "bge": "http://bge:8001",
-        "qwen": "http://qwen:8002",
-        "nvidia": "http://nvidia:8003"
+        "qwen": "http://qwen:8002"
       },
       "qdrant_url": "http://qdrant:6333"
     }

@@ -1,5 +1,6 @@
 from dataclasses import asdict
 from itertools import islice
+from time import monotonic
 
 from transformers import AutoTokenizer
 
@@ -47,12 +48,16 @@ def build_index(settings: Settings, spec: ChunkSpec, clients: ModelClients) -> d
         with SQLiteStore(settings.metadata_path) as store:
             chunks = (chunk for document in store.documents() for chunk in chunker.split(document))
             count = 0
+            last_progress = monotonic()
             while batch := list(islice(chunks, settings.indexing.batch_size)):
                 vectors = embedder.encode_documents([chunk.text for chunk in batch])
                 store.save_chunks(batch)
                 index.upsert(batch, vectors)
                 clients.drain()
                 count += len(batch)
+                if monotonic() - last_progress >= 10:
+                    print(f"{spec.label}: indexed {count} chunks", flush=True)
+                    last_progress = monotonic()
             if not count or index.count() != count or store.chunk_count(config_id) != count:
                 raise ValueError("Chunk/vector counts disagree")
         manifest = {"schema_version": 2, "config_id": config_id, "collection": index.collection,

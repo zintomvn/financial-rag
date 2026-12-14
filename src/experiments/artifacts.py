@@ -15,8 +15,8 @@ def new_session(results_root: Path, experiment_id: str) -> Path:
 
 
 class RunWriter:
-    def __init__(self, path: Path, spec: dict):
-        path.mkdir(parents=True, exist_ok=False)
+    def __init__(self, path: Path, spec: dict, resume: bool = False):
+        path.mkdir(parents=True, exist_ok=resume)
         self.path, self.spec = path, spec
         write_json(path / "status.json", {"state": "running", **spec})
         self.queries = (path / "queries.jsonl").open("w", encoding="utf-8")

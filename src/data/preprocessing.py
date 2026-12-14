@@ -121,4 +121,19 @@ def load_prepared(settings: Settings) -> dict:
     expected = {"seed": settings.seed, "dev_fraction": settings.dataset.dev_fraction, "group_by": "normalized_query_text"}
     if manifest["split"] != expected:
         raise ValueError("Prepared split differs from the configured seed or fraction; prepare a new work_dir")
+    for key, source in (("news_sha256", settings.dataset.news_path), ("qa_sha256", settings.dataset.qa_path)):
+        if manifest[key] != file_hash(settings.path(source)):
+            raise ValueError("Dataset changed since preparation; choose a new storage.work_dir")
+    if not settings.metadata_path.exists():
+        raise ValueError("Prepared metadata database is missing")
+    with SQLiteStore(settings.metadata_path) as store:
+        connection = store.connection
+        if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or connection.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("Prepared SQLite integrity check failed")
+        for table, key in (("documents", "documents"), ("queries", "eligible_queries"), ("qrels", "qrels")):
+            if connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] != manifest["counts"][key]:
+                raise ValueError(f"Prepared {table} count differs from manifest")
+        for split, identifiers in manifest["split_ids"].items():
+            if sorted(query.query_id for query in store.queries(split)) != identifiers:
+                raise ValueError("Prepared query split differs from manifest")
     return manifest

@@ -225,4 +225,5 @@ __marimo__/
 
 # Generated local state. Keep reported measurements under results/.
 artifacts/
+configs/experiment.local.json
 .venv-server/

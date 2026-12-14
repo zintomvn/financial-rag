@@ -1,2 +1,0 @@
-vllm==0.14.0
-python-dotenv>=1,<2

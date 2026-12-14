@@ -27,7 +27,8 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--chunk-grid", choices=("main", "full"), default="main")
         if name == "measure":
             command.add_argument("--split", choices=("dev", "test"), default="test")
-            command.add_argument("--variants", nargs="+")
+            command.add_argument("--variants", nargs="+", choices=("E0", "E1", "E2"))
+            command.add_argument("--samples", type=int, default=200)
         if name == "ask":
             command.add_argument("--variant")
             command.add_argument("--question", required=True)
@@ -42,7 +43,7 @@ def main() -> None:
         result = prepare(settings)
     elif args.command == "measure":
         variant_ids = args.variants or list(settings.measurement.default_variants)
-        result = measure(settings, args.chunk_grid, args.split, variant_ids)
+        result = measure(settings, args.chunk_grid, args.split, variant_ids, samples=args.samples)
     elif args.command == "index":
         with ModelClients(settings, ["embedding"]) as clients:
             result = [build_index(settings, chunk, clients) for chunk in settings.chunks(args.chunk_grid)]
