@@ -1,216 +1,185 @@
-# Financial RAG
+# Financial News Retrieval
 
-A reproducible study of fixed-size chunking and reranking for financial news retrieval.
+## Introduction
 
-## Architecture
+Research question: Does adding BGE or Qwen reranking to dense financial-news retrieval improve document-level Recall@5 and MRR@10, and how many milliseconds does it add to p95 retrieval latency?
+
+This research repository compares **BGE** and **Qwen** reranking with their own contemporaneous dense baselines. Both completed comparisons use the same 200 test questions, five runs, frozen model revisions and fixed retrieval settings. The study addresses seminar topic C4: chunking and reranking for RAG.
+
+## Reproduce the recorded study
+
+From the repository root with Python 3.12+, run `python reproduce.py`. No packages, API key, dataset, Docker or GPU are needed. It verifies both five-run sessions, recomputes quality, prints median/IQR and writes `results/verification/study.json`. Latency is summarized from recorded timings, not measured again. For a new live measurement follow the complete setup below and run `python measure.py --treatment bge` or `python measure.py --treatment qwen`.
+
+## Pipeline
+
+![Offline indexing and online retrieval methods](docs/pipeline.svg)
+
+Offline, split news into 1,024-token windows with 200-token overlap, embed them with Qwen3-Embedding-0.6B and store the normalized 1,024-dimensional vectors in Qdrant. SQLite retains document and chunk text.
+
+Online, embed the instructed query and retrieve the top 300 chunks by exact cosine search. MaxP aggregation keeps each document's highest-scoring chunk and selects 30 documents. E0 orders them by dense score; E1 reranks those same representatives with BGE; E2 reranks them with Qwen. Each method returns ten documents. Candidate fingerprints must agree within each E0/treatment pair; rerankers do not retrieve new candidates.
 
 ```mermaid
 flowchart LR
-    Data[News and QA JSON] --> Prepare[Validate and split]
-    Prepare --> SQLite[(SQLite metadata)]
-    SQLite --> Index[Token chunking and indexing]
-    Index --> Embed[Embedding]
-    Embed --> Qdrant[(Qdrant vectors)]
-    Query[Question] --> Retrieval[Dense retrieval and MaxP]
-    Retrieval --> Embed
-    Retrieval --> Qdrant
-    Retrieval --> SQLite
-    Retrieval --> Rerank[Reranker]
-    Rerank --> Results[Document ranking and raw traces]
-    Results --> Metrics[Recall, MRR and latency]
-    Results --> AI[Optional AI answer]
+    N[News documents] --> W[1024-token windows / overlap 200]
+    W --> DE[Qwen3 document embedding]
+    DE --> V[(Qdrant vectors)]
+    W --> M[(SQLite chunk text)]
+    Q[Query] --> QE[Qwen3 query embedding]
+    QE --> S[Exact cosine / 300 chunks]
+    V --> S
+    S --> P[MaxP / 30 documents]
+    M --> P
+    P --> E0[E0: dense order]
+    P --> E1[E1: BGE reranking]
+    P --> E2[E2: Qwen reranking]
+    E0 --> O[Top 10 documents / evaluate]
+    E1 --> O
+    E2 --> O
 ```
 
-The Python application owns preprocessing, indexing, retrieval and measurement. Native vLLM services own model inference. Qdrant runs as a Docker service. SQLite runs inside the application process and stores its database file on disk; the Docker application mounts a persistent `sqlite-data` volume. SQLite does not require a separate database server.
+## Dataset
 
-```text
-src/
-  config.py          Typed experiment settings
-  cli.py             Live application commands
-  replay.py          Offline replay entrypoint
-  core/              Domain records and component contracts
-  data/              Preprocessing, token chunks and SQLite
-  models/            vLLM client and generator
-  retrieval/         Qdrant adapter and document ranking
-  pipelines/         Index and retrieval workflows
-  evaluation/        Pure metrics and aggregation
-  experiments/       Runs, artifacts and replay validation
-  server/            vLLM configuration, revision lock and process entrypoint
-configs/             Experiment, serving and prompt templates
-docker/              vLLM and Qdrant images
-compose.yaml         Services, profiles, health checks and volumes
+We use the news corpus and news-only questions from [FinTMMBench](https://github.com/lijunfeng99/FinTMMBench)
+
+| Item                                                       | Recorded count |
+| ---------------------------------------------------------- | -------------: |
+| News documents                                             |          3,143 |
+| Original questions across modalities                       |          5,676 |
+| Eligible news-only questions with resolved references      |          1,574 |
+| Development / test questions                               |    314 / 1,260 |
+| Relevant question-document pairs across eligible questions |          2,162 |
+| **Questions evaluated per comparison**                     |        **200** |
+| Indexed chunks                                             |         12,582 |
+
+Preparation validates IDs/references, normalizes whitespace, and groups duplicate question text before splitting with seed 42. Sorting hashes of seed and query ID selects 200 test questions, reused across both comparisons and all five runs. Counts, exclusions, input hashes and split IDs are preserved in each session. These are not 1,000 independent questions.
+
+`python scripts/prepare_dataset.py` fetches the pinned snapshot and verifies input hashes, without relying on the checkout's legacy dataset gitlink. Consult upstream data/model terms before redistribution or use beyond this study.
+
+## Experiments
+
+### Protocol
+
+| Variant | Retrieval                                                          |
+| ------- | ------------------------------------------------------------------ |
+| E0      | Qwen3 embedding, exact cosine search and MaxP document aggregation |
+| E1      | Same candidates reranked with `BAAI/bge-reranker-v2-m3`            |
+| E2      | Same candidates reranked with `Qwen/Qwen3-Reranker-0.6B`           |
+
+`Qwen/Qwen3-Embedding-0.6B` produces normalized 1,024-dimensional vectors for 1,024-token windows with 200 overlap. Dense retrieval returns 300 chunks, reduced to 30 documents using each document's best chunk. Rerankers score those representatives and return ten documents. Candidate fingerprints must match within each E0/treatment pair.
+
+Five runs use seeds 42–46, shuffled question order and rotating variant order. Each run warms up on 20 development questions per variant.
+
+Python/SQLite and Docker Qdrant run locally. Latency includes embedding, search, aggregation, metadata fetch and reranking, including TCP/TLS and network delay; it excludes indexing and warmup. This is deployment latency, not GPU-only inference time.
+
+### Results
+
+Cells show **median [IQR] across five runs**. Recall is a fraction, MRR dimensionless, latency milliseconds. IQR = q3 − q1; percentiles use linear interpolation. Paired p95 deltas are computed per run before aggregation.
+
+| Session / variant |            Recall@5 |              MRR@10 |             p95 ms |  Paired delta p95 ms |
+| ----------------- | ------------------: | ------------------: | -----------------: | -------------------: |
+| BGE / E0          |        0.326667 [0] |        0.238633 [0] |  967.820 [167.263] |            reference |
+| BGE / E1          | 0.373750 [0.002500] |        0.288558 [0] | 11232.926 [76.330] | +10291.971 [160.897] |
+| Qwen / E0         |        0.326667 [0] |        0.238633 [0] | 1203.477 [242.659] |            reference |
+| Qwen / E2         |        0.449583 [0] | 0.356278 [0.002423] | 4507.767 [256.229] |   +3366.779 [59.439] |
+
+Raw evidence: [BGE session](results/financial-news-reranking-v1/20261213T095659Z-51a76390), [Qwen session](results/financial-news-reranking-v1/20261213T154704Z-9a4fce92). Both contain five complete runs, raw requests/responses, rankings, package records and hashes. Earlier failed attempts are excluded from findings.
+
+BGE improved Recall@5 by 4.708 percentage points; Qwen improved it by 12.292 points versus its baseline. BGE resumed across three hosting segments; Qwen completed in one. These are two paired deployment comparisons, not a causal claim that one model is intrinsically faster. A zero quality IQR on repeated fixed questions does not imply zero generalization uncertainty.
+
+## Requirements and installation
+
+Offline replay needs only Python 3.12+ and this repository. Live measurement needs Python 3.12, Git, Docker for local Qdrant, and a compatible Linux x86_64 CUDA GPU host. The host can be local or remote; no particular cloud provider is required. Other CUDA GPU models may be used, but their timings are new measurements. This release does not promise compatibility with every GPU architecture.
+
+All install dependencies are in `requirements.txt`. Windows skips the Linux-only vLLM entry. On Linux this unified installation also installs the model runtime; the recorded client package snapshots in the two sessions remain historical evidence, not extra install manifests.
+
+```powershell
+git clone https://github.com/zintomvn/financial-rag.git
+cd financial-rag
+# Windows: start Docker Desktop, then:
+.\scripts\setup.ps1
+.\financial-rag-venv\Scripts\Activate.ps1
 ```
 
-The same `src/server` entrypoint runs on a local Linux GPU machine, WSL2, a remote GPU machine or in Docker. It launches vLLM directly; there is no platform-specific host API, custom inference server or tunnel dependency. Python imports remain at module scope. Model implementations and storage clients stay outside the domain contracts.
-
-| Configuration                | Owns                                                                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `configs/experiment_v1.json` | Dataset paths, experiment seed, split, chunk grid, retrieval limits, metrics, timeouts, generation budget and local/Docker endpoints |
-| `configs/serving.json`       | Model IDs, engine seed, vLLM version, dtype, GPU allocation, ports, context limits and prompt templates                              |
-| `configs/models.lock.json`   | Frozen model and custom-code commits, generated by `freeze`                                                                          |
-| `compose.yaml`               | Images, GPU reservations, published ports, readiness checks and persistent volumes                                                   |
-| `.env`                       | API credentials; use `.env.example` as the variable reference                                                                        |
-
-## Experiment
-
-**Question:** Does adding a reranker to fixed-size chunked dense retrieval improve document-level Recall@5 and MRR@10 for financial news QA, and what additional p95 retrieval latency does it introduce in milliseconds?
-
-| Variant | Method                                                                     |
-| ------- | -------------------------------------------------------------------------- |
-| E0      | Dense retrieval with `Qwen/Qwen3-Embedding-0.6B` and MaxP document ranking |
-| E1      | E0 plus `BAAI/bge-reranker-v2-m3`                                          |
-| E2      | E0 plus `Qwen/Qwen3-Reranker-0.6B`                                         |
-| E3      | E0 plus `nvidia/llama-nemotron-rerank-1b-v2`                               |
-
-The corpus is the news-only subset of [FinTMMBench](https://github.com/lijunfeng99/FinTMMBench). Eligible questions have a nonempty gold source set consisting entirely of news IDs present in the corpus. Preparation records dataset hashes, exclusions and fixed dev/test IDs. The inspected snapshot contained 3,143 news records and 1,574 eligible questions; preparation derives counts from the files supplied.
-
-The main configuration uses **1024 tokens with 200-token overlap**. The ablation crosses sizes `[512, 800, 1024]` with overlaps `[0, 100, 200, 400]`. Each configuration uses the frozen embedding tokenizer, exact cosine Qdrant retrieval, up to 300 chunk hits and 30 unique document candidates. Each reranker scores the same best dense chunk per document. The runner rejects comparisons with different candidate fingerprints.
-
-Metrics are document-level Recall@1/3/5/10, MRR@10 and candidate recall. Retrieval latency includes online query embedding, HTTP, vector search, metadata access and reranking. It excludes indexing, model startup, generation and metric calculation. Requests run sequentially, without query embedding caches or automatic retries. Warmup uses dev queries.
-
-At least five runs are required. Each run computes p95 over its query latencies, then computes `p95(treatment) - p95(E0)`. The summary reports median, Q1/Q3 and min/max across runs. Repeated deterministic quality scores are valid. MRR@10 is explicitly truncated; it is not full-corpus MRR.
-
-Run one treatment profile at a time on a single GPU. E0 and its treatment share the same resident embedding/reranker processes. Measure E0 again after changing the profile. Default memory fractions allocate 0.25 to embedding and 0.65 to one reranker; adjust these in serving config for your GPU before freezing the study. Memory sufficiency has not been measured.
-
-Groq `openai/gpt-oss-120b` is an optional answer generator. Generation stays outside the retrieval experiment and is disabled by default.
-
-## Set up
-
-Prerequisites:
-
-- Python 3.12 for the application.
-- Docker Engine or Docker Desktop with Compose.
-- A compatible NVIDIA GPU and driver for inference. GPU containers require the NVIDIA Container Toolkit.
-- Linux or WSL2 for native vLLM. The pinned vLLM release does not run natively on Windows. A Windows application can connect to model services on another machine. [vLLM requirements](https://docs.vllm.ai/en/v0.14.0/getting_started/installation/gpu/)
-
-From the repository root, place the dataset at `datasets/FinTMMBench/`. If it is absent:
+On Linux use Python 3.12:
 
 ```bash
-git clone https://github.com/lijunfeng99/FinTMMBench.git datasets/FinTMMBench
-```
-
-Keep your existing `.env`; add `HF_TOKEN` for model access if required and `VLLM_API_KEY` if you enable inference authentication. `GROQ_API_KEY` is used only by the answer demo. Endpoints belong in the deployment config, rather than in `.env`.
-
-### Local application and Python inference
-
-Create an application environment and start Qdrant:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
+python3.12 -m venv financial-rag-venv
+source financial-rag-venv/bin/activate
 python -m pip install -r requirements.txt
+python scripts/prepare_dataset.py
+cp -n .env.example .env
 docker compose up -d --build --wait qdrant
 ```
 
-In PowerShell, activate with `.\.venv\Scripts\Activate.ps1` instead. The following inference commands run on the Linux/WSL GPU machine, from the same repository root. Use a separate environment for vLLM to avoid mixing its Torch requirements with the application:
+## GPU model server
+
+On the GPU machine, clone this same repository, create a Python 3.12 environment and install `requirements.txt`. Put a private `VLLM_API_KEY` in `.env` on both host and client. Do not commit it. The model revisions are already frozen in `configs/models.lock.json`; do not regenerate the lock for a reproduction.
+
+Start each process in its own terminal. Default binding is loopback:
 
 ```bash
-python -m venv .venv-server
-source .venv-server/bin/activate
-python -m pip install -r requirements-server.txt
-python -m src.server freeze --config configs/serving.json
+python server.py --model embedding --gpu 0
+python server.py --model bge --gpu 1
+# For the Qwen comparison, stop BGE and replace it with:
+python server.py --model qwen --gpu 1
 ```
 
-`freeze` resolves model commits and creates `configs/models.lock.json`. Preserve this file for subsequent runs. It refuses to overwrite an existing lock. Copy the lock to the app machine if the two run on separate machines.
+These examples use two GPUs, one per service. On a single sufficiently large GPU use `--gpu 0` for both services; select `--memory` fractions whose sum leaves headroom. Memory use depends on hardware and model context; this configuration must be validated on your host and cannot be assumed to reproduce the historical latency. `--port`, `--memory`, `--tensor-parallel-size` and `--host` are configurable. Preview the frozen command without a GPU using `python server.py --model bge --dry-run`.
 
-Start embedding first, using the server environment:
+For a remote server, forward the native ports from the client, keeping the SSH connection open:
 
 ```bash
-python -m src.server serve --config configs/serving.json --model embedding
+ssh -N -L 8000:127.0.0.1:8000 -L 8001:127.0.0.1:8001 -L 8002:127.0.0.1:8002 user@gpu-host
 ```
 
-Wait for embedding startup to finish, then start the selected reranker in a separate terminal:
+An existing authenticated HTTPS reverse proxy is also supported. Public binding requires an API key; terminate TLS at your reverse proxy. No notebook or tunnel service is required by the workflow.
 
-```bash
-python -m src.server serve --config configs/serving.json --model bge
+## Configure, index and measure
+
+From the client repository root, after servers and Qdrant are ready:
+
+```powershell
+python -m src.workflow configure --endpoint embedding=http://127.0.0.1:8000 --endpoint bge=http://127.0.0.1:8001
+python -m src.workflow preflight --variants E0 E1
+python -m src.workflow setup --variants E0 E1
+python -m src.workflow check
+python measure.py --treatment bge
 ```
 
-Both commands remain in the foreground. Set `deployments.local.model_urls` if services run remotely. Default endpoints use ports 8000 for embedding, 8001 for BGE, 8002 for Qwen and 8003 for NVIDIA. The application connects to Qdrant at localhost:6333.
+`setup` prepares SQLite and builds/verifies the dense index. `measure.py` performs five paired runs on the fixed 200 test questions, prints metrics and writes a new session under `results/financial-news-reranking-v1/`.
 
-### Docker application and inference
+For Qwen, start its server and run this complete sequence (also valid as the first comparison on a fresh clone):
 
-Build the app and freeze model revisions before starting inference:
-
-```bash
-docker compose build app
-docker compose run --rm model-tools freeze --config configs/serving.json
-docker compose --profile bge up -d --build --wait
+```powershell
+python -m src.workflow configure --endpoint embedding=http://127.0.0.1:8000 --endpoint qwen=http://127.0.0.1:8002
+python -m src.workflow preflight --variants E0 E2
+python -m src.workflow setup --variants E0 E2
+python -m src.workflow check
+python measure.py --treatment qwen
 ```
 
-The `bge` profile starts Qdrant, embedding and BGE. Model readiness checks wait for native vLLM health endpoints. First startup downloads weights and can take longer than the health-check window; inspect `docker compose logs embedding bge` if startup fails.
+Replace loopback origins with your HTTPS origins when using a reverse proxy. Unchanged embedding/index identity permits index reuse. Use `python measure.py --treatment bge --split dev` for design exploration, then freeze the design before the test run. Different hardware, transport or runtime settings require a new session and its own baseline; historical IQR is not a promise about new Internet timings.
 
-Run application commands as one-off containers with the Docker deployment selected:
+For pause/resume use `scripts/evaluate.ps1 -Action start|stop|resume|status|logs -Treatment bge|qwen`. Checkpoints commit complete query pairs; resume repeats an unfinished pair and warms up again. Changed source/config is rejected. Historical sessions have had unused metadata removed for submission and are replay-only; do not resume them.
 
-```bash
-docker compose run --rm app prepare --environment docker
-docker compose run --rm app index --environment docker --chunk-grid main
-docker compose run --rm app measure --environment docker --chunk-grid main --variants E0 E1
+## Presentation and verification
+
+`slides.html` is an eight-slide scientific presentation in English: Introduction, Research question, Pipeline, Datasets, Results, Analysis, Conclusion, Thanks. It uses a white background, black text and embedded Shantell Sans, the tldraw draw-style font. No page notes are shown. Arrow keys navigate; E toggles text editing. `TALK.md` contains the matching Vietnamese three-member speaking script. The final recording URL must still be supplied by the team.
+
+`python scripts/build_slides.py` rebuilds the HTML and pipeline diagram from verified results and the exact research question in REPORT.md. The first build downloads the font and its OFL license into `assets/fonts/` and creates static font instances for reliable PDF rendering; later builds and the finished HTML work offline. Font reference: [tldraw fonts](https://tldraw.dev/installation#fonts).
+
+```powershell
+python reproduce.py
+python -m unittest discover -s test -p 'test_*.py'
+python scripts/render_report.py
+python -m playwright install chromium
+python scripts/export_slides.py
 ```
 
-To change treatment, stop the previous reranker and start the next profile:
+To use installed Chrome instead of downloading Chromium: `python scripts/export_slides.py --browser "C:/Program Files/Google/Chrome/Application/chrome.exe"`. HTML and exported PDF share the same layout. Browser binaries are separate from pip packages.
 
-```bash
-docker compose stop bge
-docker compose --profile qwen up -d --build --wait
-docker compose run --rm app measure --environment docker --variants E0 E2
-```
+## Evidence and sources
 
-For E3, stop Qwen, select `--profile nvidia` and measure `--variants E0 E3`. NVIDIA uses revision-pinned custom model code as specified in serving config. Do not start all three default profiles on one GPU with the supplied memory fractions.
+The release contains the two complete reported sessions. Failed/unreported attempts and obsolete implementation snapshots were archived outside the submission tree. See `results/evidence/README.md` for metadata cleanup and verification boundaries. A public clean-clone live GPU run has not been performed by this cleanup.
 
-Persistence:
-
-| Mount                      | Contents                                                                |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `sqlite-data` volume       | Prepared SQLite database and index manifests                            |
-| `qdrant-data` volume       | Qdrant vector collections                                               |
-| `huggingface-cache` volume | Tokenizers and model weights                                            |
-| `./results` bind mount     | Raw traces and summaries accessible from the host                       |
-| `./datasets`, `./configs`  | Read-only inputs for the app; `model-tools` can write the revision lock |
-
-`docker compose down` stops the stack and preserves named volumes. Local and Docker applications use separate SQLite storage by default; prepare each environment once. Changing published ports also requires updating the corresponding local endpoint config.
-
-## Reproduce
-
-For the local application, run preparation, indexing and the main measurement:
-
-```bash
-python -m src.cli prepare --config configs/experiment_v1.json
-python -m src.cli index --config configs/experiment_v1.json --chunk-grid main
-python -m src.cli measure --config configs/experiment_v1.json --chunk-grid main --variants E0 E1
-```
-
-The number of runs comes from config. Preparation refuses an existing metadata snapshot; choose a new `storage.work_dir` when changing data or preprocessing. To run the full ablation, replace `--chunk-grid main` with `--chunk-grid full` in indexing and measurement. Keep test IDs fixed and make tuning decisions on dev data before final test measurements.
-
-Reproduction settings are explicit:
-
-| Setting               | Default and role                                                                             |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| Experiment `seed`     | 42; grouped split and run ordering                                                           |
-| Run seeds             | Derived as `seed + run_index`; saved in the manifest                                         |
-| Serving engine `seed` | 42; passed to every vLLM process                                                             |
-| Generation `seed`     | 42; included in optional AI Model requests                                                   |
-| Model/code revisions  | Exact commits in `models.lock.json`                                                          |
-| Scheduler             | One sequence, eager execution, prefix caching and chunked prefill disabled in serving config |
-
-Seeds do not guarantee identical GPU outputs or latency across hardware, runtime versions or network conditions. Preserve the configs, model lock, package lock, image identifiers and machine description alongside each reported session. Native `/v1/models` verifies the served model name; it does not attest to remote weight revisions or GPU settings. Keep server startup logs as deployment evidence. [vLLM reproducibility](https://docs.vllm.ai/en/v0.14.0/usage/reproducibility/)
-
-Each measurement prints its session directory under `results/<experiment_id>/`. Preserve its manifests, qrels, raw requests/responses, query rankings, timings, completion hashes and summaries. To recompute a completed session without keys, model servers, Qdrant or installed model SDKs:
-
-```bash
-python -m src.replay --results results/financial-news-reranking-v1/<session-folder>
-```
-
-Replay validates provenance and recomputes metrics and summaries from saved scores and timings. It does not take a new latency measurement. Docker replay uses the same mounted results:
-
-```bash
-docker compose run --rm --no-deps --entrypoint python app -m src.replay --results results/financial-news-reranking-v1/<session-folder>
-```
-
-For a paid answer demo, enable generation and configure its pricing and USD/token/request caps, then run:
-
-```bash
-python -m src.cli ask --variant E1 --question "Your financial news question"
-python -m src.replay --generation path/to/saved-generation-record.json
-```
-
-Behavior tests are in `test/test_experiment_behavior.py`. You can run them with `python -m unittest discover -s test -p 'test_*.py'`. The static architecture check is `python tools/check_v1_artifacts.py`.
+Official sources accessed 2026-12-14: [FinTMMBench](https://github.com/lijunfeng99/FinTMMBench), [Qwen embedding](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), [BGE](https://huggingface.co/BAAI/bge-reranker-v2-m3), [Qwen reranker](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B), [vLLM GPU installation](https://docs.vllm.ai/en/v0.14.0/getting_started/installation/gpu/), [vLLM pooling](https://docs.vllm.ai/en/v0.14.0/models/pooling_models/), [vLLM reproducibility](https://docs.vllm.ai/en/v0.14.0/usage/reproducibility/), [Qdrant query API](https://api.qdrant.tech/v-1-16-x/api-reference/search/query-points). Visual reference: [tldraw](https://www.tldraw.com/); the slides use original HTML/SVG rather than the application or its assets.
