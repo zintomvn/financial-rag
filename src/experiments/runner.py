@@ -1,8 +1,6 @@
 import importlib.metadata
 import platform
 import random
-import subprocess
-import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +18,12 @@ from src.experiments.checkpoint import EvaluationPaused, select_queries, save_pa
 from src.models.vllm_client import ModelClients
 from src.pipelines.index_pipeline import load_index_manifest
 from src.retrieval.qdrant_index import QdrantIndex
+
+
+def installed_packages() -> str:
+    """Like `pip freeze`, but also works in environments without pip, such as uv's."""
+    packages = {f"{item.metadata['Name']}=={item.version}" for item in importlib.metadata.distributions()}
+    return "\n".join(sorted(packages, key=str.lower)) + "\n"
 
 
 @dataclass(frozen=True)
@@ -224,7 +228,7 @@ def measure(settings: Settings, grid: str, split: str, variant_ids: list[str], *
               f"variants {', '.join(variant_ids)}, {settings.measurement.runs} runs", flush=True)
         try:
             (session / (f"environment.segment-{segment['id']}.lock.txt" if resume else "environment.lock.txt")).write_text(
-                subprocess.check_output([sys.executable, "-m", "pip", "freeze"], text=True), encoding="utf-8")
+                installed_packages(), encoding="utf-8")
             runner = ExperimentRunner(settings, clients, store, session, queries, variants, stop_file)
             runner.hosting_segment = segment["id"]
             summary = {chunk.label: runner.measure_config(chunk) for chunk in settings.chunks(grid)}

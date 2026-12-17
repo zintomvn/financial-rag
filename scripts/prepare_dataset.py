@@ -16,7 +16,8 @@ def prepare_dataset(root=ROOT):
         if destination.exists() and any(destination.iterdir()):
             raise ValueError("Dataset directory is nonempty but incomplete; preserve it and inspect it before retrying")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "clone", "https://github.com/lijunfeng99/FinTMMBench.git", str(destination)], check=True)
+        # The measured snapshot was hashed from a CRLF checkout; pin that on every OS.
+        subprocess.run(["git", "clone", "-c", "core.autocrlf=true", "https://github.com/lijunfeng99/FinTMMBench.git", str(destination)], check=True)
         subprocess.run(["git", "-C", str(destination), "checkout", "--detach", COMMIT], check=True)
     snapshot = json.loads((root / "results/financial-news-reranking-v1/20261213T095659Z-51a76390/prepared.json").read_text())
     for relative, key in (("data/News.json", "news_sha256"), ("QA.json", "qa_sha256")):

@@ -177,7 +177,7 @@ class CheckpointTests(unittest.TestCase):
         with patch("src.experiments.runner.load_prepared", return_value={"counts": {}}), \
              patch("src.experiments.runner.SQLiteStore", return_value=store), \
              patch("src.experiments.runner.ModelClients", return_value=clients), \
-             patch("src.experiments.runner.subprocess.check_output", return_value="packages"), \
+             patch("src.experiments.runner.installed_packages", return_value="packages"), \
              patch.object(ExperimentRunner, "measure_config", side_effect=EvaluationPaused("pause")):
             result = measure(settings, "main", "test", ["E0", "E1"], samples=3, session_file=pointer)
             session = Path(result["results"])
